@@ -4,33 +4,36 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="CaptionFlow is a free video captioning tool concept supporting English, Telugu, Hindi, Kannada, Tamil and Malayalam.">
+<meta name="description" content="CaptionFlow - AI audio transcription and subtitle generator.">
 <meta name="theme-color" content="#090e1c">
-<title>CaptionFlow - Free Video Caption Generator</title>
+<title>CaptionFlow - AI Caption Generator</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#090e1c;color:#fff;font-family:Arial,sans-serif}
 header{padding:22px 7%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #26314a}
 .logo{font-size:25px;font-weight:bold;color:#75a8ff}
 nav a{color:#cbd5e1;text-decoration:none;margin-left:20px}
-.hero{text-align:center;padding:65px 18px 35px}
+.hero{text-align:center;padding:55px 18px 35px}
 h1{font-size:clamp(34px,6vw,55px);margin:10px}
 h1 span{color:#75a8ff}
 p{color:#aab6ca;line-height:1.7}
 .upload{max-width:650px;margin:30px auto;padding:35px 20px;border:2px dashed #52627d;border-radius:18px;background:#141c30}
-input,select,button{padding:13px;border-radius:9px;border:1px solid #465875;background:#202c43;color:white;font-size:15px}
+input,select,button{padding:13px;border-radius:9px;border:1px solid #465875;background:#202c43;color:white;font-size:15px;max-width:100%}
 button{background:#397be8;border:0;font-weight:bold;cursor:pointer}
-button:hover{background:#2865cb}
-#videoPreview{width:100%;max-width:500px;margin:20px auto;display:none;border-radius:12px}
+button:disabled{opacity:.5;cursor:not-allowed}
 #fileName{font-size:14px;color:#b8c8e8}
+#audioPreview{width:100%;max-width:480px;margin:20px auto;display:none}
 .features{display:flex;flex-wrap:wrap;justify-content:center;gap:15px;padding:35px}
 .feature{background:#151f34;padding:22px;border-radius:12px;width:220px;text-align:center}
 .feature h3{color:#83aaff}
 .status{color:#75a8ff;margin-top:20px}
+#result{display:none;text-align:left;background:#0c1425;padding:18px;border-radius:12px;margin-top:20px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
 footer{text-align:center;padding:30px;color:#8493aa;border-top:1px solid #26314a}
 footer a{color:#9bbcff;margin:8px}
 </style>
 </head>
+
 <body>
 <header>
 <div class="logo">✦ CaptionFlow</div>
@@ -38,18 +41,21 @@ footer a{color:#9bbcff;margin:8px}
 </header>
 
 <section class="hero">
-<h1>Make Every Video <span>Understandable.</span></h1>
-<p>Free automatic video captions. Create subtitles for your videos in multiple languages.</p>
+<h1>Make Every Audio <span>Understandable.</span></h1>
+<p>Generate AI-powered transcripts and subtitles in multiple languages.</p>
 
 <div class="upload" id="upload">
-<h2>Upload Your Video</h2>
-<p>Select a video from your device to preview it.</p>
-<input type="file" id="videoFile" accept="video/*">
-<p id="fileName">No video selected</p>
-<video id="videoPreview" controls></video>
+<h2>Upload Your Audio</h2>
+<p>Select an MP3 or WAV audio file.</p>
+
+<input type="file" id="audioFile" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav">
+
+<p id="fileName">No audio selected</p>
+<audio id="audioPreview" controls></audio>
 
 <br><br>
-<label for="language">Caption Language</label><br><br>
+<label for="language">Audio Language</label><br><br>
+
 <select id="language">
 <option value="en">English</option>
 <option value="te">Telugu</option>
@@ -58,17 +64,24 @@ footer a{color:#9bbcff;margin:8px}
 <option value="ta">Tamil</option>
 <option value="ml">Malayalam</option>
 </select>
+
 <br><br>
-<button onclick="generate()">Generate Captions</button>
-<p class="status" id="status">AI processing engine will be connected in the next development stage.</p>
+<button id="generateBtn" onclick="generate()">Generate Captions</button>
+
+<p class="status" id="status">Upload your audio to generate captions.</p>
+
+<div id="result"></div>
+
+<br>
+<button id="downloadBtn" style="display:none" onclick="downloadSRT()">Download SRT</button>
 </div>
 </section>
 
 <section class="features" id="features">
-<div class="feature"><h3>🌍 6 Languages</h3><p>Support for six Indian and international languages.</p></div>
-<div class="feature"><h3>🎬 Video Upload</h3><p>Choose and preview your videos.</p></div>
-<div class="feature"><h3>📝 Subtitles</h3><p>Planned SRT and VTT subtitle downloads.</p></div>
-<div class="feature"><h3>⚡ Free Access</h3><p>Our goal is to make captioning accessible to everyone.</p></div>
+<div class="feature"><h3>🌍 6 Languages</h3><p>English, Telugu, Hindi, Kannada, Tamil and Malayalam.</p></div>
+<div class="feature"><h3>🎧 Audio Upload</h3><p>Upload and preview MP3 or WAV files.</p></div>
+<div class="feature"><h3>📝 SRT Subtitles</h3><p>Download generated subtitles.</p></div>
+<div class="feature"><h3>⚡ AI Powered</h3><p>Automatic speech transcription.</p></div>
 </section>
 
 <footer>
@@ -78,31 +91,131 @@ footer a{color:#9bbcff;margin:8px}
 </footer>
 
 <script>
-const fileInput=document.getElementById('videoFile');
-const preview=document.getElementById('videoPreview');
-let videoURL=null;
+const API_URL = "https://spring-sky-1727.chaithanyapannirasa4433.workers.dev/transcribe";
 
-fileInput.addEventListener('change',function(){
-if(videoURL) URL.revokeObjectURL(videoURL);
-const file=this.files[0];
-if(!file)return;
-if(!file.type.startsWith('video/')){
-alert('Please select a video file.');
-return;
-}
-videoURL=URL.createObjectURL(file);
-preview.src=videoURL;
-preview.style.display='block';
-document.getElementById('fileName').textContent=file.name;
-document.getElementById('status').textContent='Video selected successfully. AI engine integration is the next step.';
+const fileInput = document.getElementById("audioFile");
+const preview = document.getElementById("audioPreview");
+const statusText = document.getElementById("status");
+const resultBox = document.getElementById("result");
+const generateBtn = document.getElementById("generateBtn");
+const downloadBtn = document.getElementById("downloadBtn");
+
+let audioURL = null;
+let srtContent = "";
+
+fileInput.addEventListener("change", function(){
+  const file = this.files[0];
+
+  resultBox.style.display = "none";
+  downloadBtn.style.display = "none";
+  srtContent = "";
+
+  if(audioURL) URL.revokeObjectURL(audioURL);
+
+  if(!file){
+    preview.style.display = "none";
+    return;
+  }
+
+  const allowed = /\.(mp3|wav)$/i.test(file.name);
+
+  if(!allowed){
+    alert("Please select an MP3 or WAV file.");
+    this.value = "";
+    return;
+  }
+
+  if(file.size > 25 * 1024 * 1024){
+    alert("File must be 25 MB or smaller.");
+    this.value = "";
+    return;
+  }
+
+  audioURL = URL.createObjectURL(file);
+  preview.src = audioURL;
+  preview.style.display = "block";
+
+  document.getElementById("fileName").textContent = file.name;
+  statusText.textContent = "Audio selected successfully. Ready to generate captions.";
 });
 
-function generate(){
-if(!fileInput.files.length){
-alert('Please upload a video first.');
-return;
+function timestamp(seconds){
+  const ms = Math.floor(seconds * 1000);
+  const h = String(Math.floor(ms / 3600000)).padStart(2,"0");
+  const m = String(Math.floor((ms % 3600000) / 60000)).padStart(2,"0");
+  const s = String(Math.floor((ms % 60000) / 1000)).padStart(2,"0");
+  const milli = String(ms % 1000).padStart(3,"0");
+  return `${h}:${m}:${s},${milli}`;
 }
-document.getElementById('status').textContent='Your video is ready. Automatic transcription is not connected yet.';
+
+async function generate(){
+  const file = fileInput.files[0];
+
+  if(!file){
+    alert("Please upload an MP3 or WAV file first.");
+    return;
+  }
+
+  generateBtn.disabled = true;
+  downloadBtn.style.display = "none";
+  resultBox.style.display = "none";
+  statusText.textContent = "AI is processing your audio. Please wait...";
+
+  try{
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("language", document.getElementById("language").value);
+
+    const response = await fetch(API_URL,{
+      method:"POST",
+      body:formData
+    });
+
+    const data = await response.json();
+
+    if(!response.ok){
+      throw new Error(data.error || "Transcription failed.");
+    }
+
+    if(!data.text){
+      throw new Error("No speech was detected in this audio.");
+    }
+
+    resultBox.textContent = data.text;
+    resultBox.style.display = "block";
+
+    if(data.segments && data.segments.length){
+      srtContent = data.segments.map((segment,index)=>{
+        return `${index+1}\n${timestamp(segment.start)} --> ${timestamp(segment.end)}\n${segment.text.trim()}`;
+      }).join("\n\n");
+
+      downloadBtn.style.display = "inline-block";
+    }
+
+    statusText.textContent = "Captions generated successfully!";
+
+  }catch(error){
+    statusText.textContent = "Error: " + error.message;
+  }finally{
+    generateBtn.disabled = false;
+  }
+}
+
+function downloadSRT(){
+  if(!srtContent) return;
+
+  const blob = new Blob([srtContent],{
+    type:"text/plain;charset=utf-8"
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = "CaptionFlow-subtitles.srt";
+  link.click();
+
+  URL.revokeObjectURL(url);
 }
 </script>
 </body>
